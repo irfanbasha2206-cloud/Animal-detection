@@ -1,0 +1,583 @@
+<!-- templates/index.html -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>WildGuard AI | Intelligent Animal Detection</title>
+    <!-- Google Fonts + Icons -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;14..32,400;14..32,500;14..32,600;14..32,700;14..32,800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: radial-gradient(circle at 20% 30%, #0a0c15, #03050b);
+            min-height: 100vh;
+            color: #edf2ff;
+            overflow-x: hidden;
+            position: relative;
+        }
+
+        /* Animated grain overlay */
+        body::before {
+            content: "";
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        /* Floating orbs background */
+        .orb {
+            position: fixed;
+            border-radius: 50%;
+            filter: blur(80px);
+            opacity: 0.3;
+            z-index: 0;
+            animation: float 20s infinite ease-in-out;
+        }
+        @keyframes float {
+            0%, 100% { transform: translate(0, 0) scale(1); }
+            50% { transform: translate(5%, 5%) scale(1.05); }
+        }
+        .orb-1 { background: #3b82f6; width: 40vw; height: 40vw; top: -20vh; left: -10vw; }
+        .orb-2 { background: #a855f7; width: 35vw; height: 35vw; bottom: -15vh; right: -10vw; animation-delay: -5s; }
+        .orb-3 { background: #10b981; width: 25vw; height: 25vw; bottom: 20%; left: 20%; animation-delay: -10s; opacity: 0.15; }
+
+        /* Glassmorphism Core */
+        .glass-premium {
+            background: rgba(12, 17, 29, 0.6);
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(59, 130, 246, 0.25);
+            border-radius: 2rem;
+            box-shadow: 0 20px 40px -12px rgba(0, 0, 0, 0.4);
+            transition: all 0.3s cubic-bezier(0.2, 0.9, 0.4, 1.1);
+        }
+        .glass-premium:hover {
+            border-color: rgba(59, 130, 246, 0.5);
+            box-shadow: 0 25px 45px -12px rgba(59, 130, 246, 0.2);
+        }
+
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: #111827; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb { background: #3b82f6; border-radius: 10px; }
+
+        /* Typography */
+        .gradient-text {
+            background: linear-gradient(125deg, #c084fc, #60a5fa, #34d399);
+            background-size: 200% auto;
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            animation: shimmer 4s linear infinite;
+        }
+        @keyframes shimmer {
+            0% { background-position: 0% 50%; }
+            100% { background-position: 200% 50%; }
+        }
+
+        /* Video container */
+        .video-frame {
+            position: relative;
+            border-radius: 1.5rem;
+            overflow: hidden;
+            background: #000;
+            box-shadow: 0 25px 35px -12px black;
+            transition: transform 0.3s;
+        }
+        .video-frame img {
+            width: 100%;
+            display: block;
+            transition: transform 0.2s;
+        }
+        .live-badge {
+            position: absolute;
+            top: 1rem;
+            left: 1rem;
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(4px);
+            border-radius: 40px;
+            padding: 0.3rem 0.9rem;
+            font-size: 0.7rem;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            border-left: 3px solid #ef4444;
+            z-index: 3;
+        }
+        .live-badge i {
+            color: #ef4444;
+            animation: pulse 1.2s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+
+        /* Confidence ring */
+        .conf-ring {
+            position: relative;
+            width: 100px;
+            height: 100px;
+        }
+        .conf-ring svg {
+            transform: rotate(-90deg);
+        }
+        .conf-ring circle {
+            fill: none;
+            stroke-width: 7;
+            stroke-linecap: round;
+        }
+        .bg-circle { stroke: rgba(59, 130, 246, 0.2); }
+        .progress-circle { stroke: url(#gradientConf); transition: stroke-dashoffset 0.6s ease; }
+
+        /* Stat cards */
+        .stat-card {
+            background: rgba(5, 10, 20, 0.5);
+            backdrop-filter: blur(8px);
+            border-radius: 1.2rem;
+            padding: 1rem;
+            border: 1px solid rgba(59,130,246,0.2);
+            transition: all 0.2s;
+        }
+        .stat-card:hover {
+            border-color: rgba(96,165,250,0.5);
+            transform: translateY(-3px);
+        }
+
+        /* Table */
+        .history-table {
+            width: 100%;
+            font-size: 0.8rem;
+            border-collapse: separate;
+            border-spacing: 0 6px;
+        }
+        .history-table th {
+            text-align: left;
+            padding: 0.7rem 0.5rem;
+            color: #94a3b8;
+            font-weight: 500;
+            border-bottom: 1px solid rgba(59,130,246,0.2);
+        }
+        .history-table td {
+            padding: 0.6rem 0.5rem;
+            background: rgba(255,255,255,0.02);
+            border-radius: 12px;
+        }
+        .history-table tr:hover td {
+            background: rgba(59,130,246,0.1);
+        }
+
+        /* Buttons */
+        .btn-glow {
+            background: linear-gradient(95deg, rgba(59,130,246,0.2), rgba(168,85,247,0.2));
+            border: 1px solid rgba(59,130,246,0.5);
+            padding: 0.6rem 1.2rem;
+            border-radius: 2rem;
+            font-weight: 500;
+            transition: all 0.2s;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .btn-glow:hover {
+            background: linear-gradient(95deg, rgba(59,130,246,0.4), rgba(168,85,247,0.4));
+            box-shadow: 0 0 12px rgba(59,130,246,0.4);
+            transform: scale(1.02);
+        }
+
+        /* Responsive tweaks */
+        @media (max-width: 1024px) {
+            .main-grid {
+                grid-template-columns: 1fr !important;
+                gap: 1.5rem !important;
+            }
+            .stats-row {
+                flex-wrap: wrap;
+            }
+        }
+    </style>
+</head>
+<body class="relative p-4 md:p-6 z-10">
+    <!-- Background orbs -->
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+
+    <div class="max-w-[1440px] mx-auto relative z-20">
+        <!-- Header -->
+        <div class="flex flex-wrap justify-between items-center mb-8">
+            <div>
+                <h1 class="text-3xl md:text-5xl font-extrabold tracking-tight">
+                    <span class="gradient-text">🐾 WildGuard AI</span>
+                </h1>
+                <p class="text-slate-300 mt-1 text-sm md:text-base max-w-xl">Real-time species identification · Wildlife intelligence platform</p>
+            </div>
+            <div class="flex gap-3 mt-3 md:mt-0">
+                <div class="glass-premium px-5 py-2 rounded-full text-sm font-mono">
+                    <i class="fa-regular fa-circle-check text-emerald-400 mr-1"></i> System Online
+                </div>
+                <button id="refreshBtn" class="btn-glow text-sm">
+                    <i class="fa-solid fa-arrows-rotate"></i> Sync
+                </button>
+            </div>
+        </div>
+
+        <!-- Main Grid -->
+        <div class="main-grid grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- LEFT: Video + Quick Stats Row -->
+            <div class="lg:col-span-2 space-y-5">
+                <div class="video-frame glass-premium">
+                    <img id="videoFeed" src="{{ url_for('video_feed') }}" alt="Live Camera Feed" style="width:100%;">
+                    <div class="live-badge">
+                        <i class="fa-solid fa-circle"></i> LIVE STREAM
+                    </div>
+                    <div class="absolute bottom-3 right-3 bg-black/50 backdrop-blur-sm rounded-full px-3 py-1 text-xs">
+                        <i class="fa-regular fa-clock"></i> <span id="liveTimestamp">--:--:--</span>
+                    </div>
+                </div>
+
+                <!-- Stats row (modern cards) -->
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    <div class="stat-card">
+                        <div class="text-slate-400 text-xs uppercase tracking-wide">Today's detections</div>
+                        <div class="text-3xl font-bold mt-1" id="totalDetections">0</div>
+                        <div class="text-[10px] text-slate-500 mt-1"><i class="fa-regular fa-chart-line"></i> +实时</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="text-slate-400 text-xs uppercase tracking-wide">Species seen</div>
+                        <div class="text-3xl font-bold mt-1" id="uniqueSpecies">0</div>
+                        <div class="text-[10px] text-slate-500 mt-1"><i class="fa-regular fa-fingerprint"></i> unique</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="text-slate-400 text-xs uppercase tracking-wide">Avg. confidence</div>
+                        <div class="text-3xl font-bold mt-1" id="avgConfidence">0%</div>
+                        <div class="text-[10px] text-slate-500 mt-1"><i class="fa-regular fa-chart-simple"></i> AI accuracy</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="text-slate-400 text-xs uppercase tracking-wide">Top species</div>
+                        <div class="text-xl font-semibold truncate mt-1" id="topAnimal">—</div>
+                        <div class="text-[10px] text-slate-500 mt-1"><i class="fa-regular fa-crown"></i> most frequent</div>
+                    </div>
+                </div>
+
+                <!-- Trend Chart Card -->
+                <div class="glass-premium p-5">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="font-semibold text-base"><i class="fa-solid fa-chart-line text-blue-400 mr-2"></i>Detection activity (last 12h)</h3>
+                        <span class="text-xs text-slate-400"><i class="fa-regular fa-clock"></i> hourly trend</span>
+                    </div>
+                    <canvas id="trendChart" height="100" style="max-height: 180px;"></canvas>
+                </div>
+            </div>
+
+            <!-- RIGHT PANEL: Current detection + History -->
+            <div class="space-y-6">
+                <!-- Current Detection Card (Premium) -->
+                <div class="glass-premium p-5 relative overflow-hidden" id="currentCard">
+                    <div class="absolute top-0 right-0 w-32 h-32 bg-blue-500/10 rounded-full blur-2xl"></div>
+                    <div class="flex justify-between items-start mb-4">
+                        <h3 class="font-bold text-lg flex items-center gap-2">
+                            <i class="fa-solid fa-bolt text-yellow-400"></i> Active detection
+                        </h3>
+                        <div id="confidenceBadge" class="bg-black/40 text-xs px-3 py-1 rounded-full border border-blue-400/30">Awaiting</div>
+                    </div>
+
+                    <div id="noDetection" class="text-center py-8">
+                        <i class="fa-regular fa-eye-slash text-5xl text-slate-700 mb-3 block"></i>
+                        <p class="text-slate-300">No animal detected</p>
+                        <p class="text-xs text-slate-500 mt-1">Position camera toward wildlife</p>
+                    </div>
+
+                    <div id="detectionInfo" style="display: none;">
+                        <div class="flex items-center gap-5 mb-5">
+                            <div class="conf-ring">
+                                <svg width="100" height="100" viewBox="0 0 100 100">
+                                    <defs>
+                                        <linearGradient id="gradientConf" x1="0%" y1="0%" x2="100%" y2="100%">
+                                            <stop offset="0%" stop-color="#3b82f6"/>
+                                            <stop offset="100%" stop-color="#c084fc"/>
+                                        </linearGradient>
+                                    </defs>
+                                    <circle cx="50" cy="50" r="43" class="bg-circle"/>
+                                    <circle cx="50" cy="50" r="43" class="progress-circle" 
+                                            stroke-dasharray="270.176" stroke-dashoffset="270.176"/>
+                                </svg>
+                                <div class="absolute inset-0 flex items-center justify-center">
+                                    <span id="confPercent" class="text-2xl font-black">0%</span>
+                                </div>
+                            </div>
+                            <div>
+                                <h2 id="animalName" class="text-3xl font-extrabold gradient-text">—</h2>
+                                <p id="scientificName" class="text-xs text-slate-300 italic"><i class="fa-regular fa-microchip"></i> —</p>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3 text-sm mb-5">
+                            <div class="bg-white/5 p-2 rounded-xl">
+                                <span class="text-slate-400 text-xs">🌿 Habitat</span>
+                                <p id="habitat" class="font-medium text-sm">—</p>
+                            </div>
+                            <div class="bg-white/5 p-2 rounded-xl">
+                                <span class="text-slate-400 text-xs">🍖 Diet</span>
+                                <p id="diet" class="font-medium text-sm">—</p>
+                            </div>
+                            <div class="bg-white/5 p-2 rounded-xl">
+                                <span class="text-slate-400 text-xs">🛡️ Conservation</span>
+                                <p id="conservation" class="font-medium text-sm">—</p>
+                            </div>
+                            <div class="bg-white/5 p-2 rounded-xl">
+                                <span class="text-slate-400 text-xs">⚡ Speed</span>
+                                <p id="speed" class="font-medium text-sm">—</p>
+                            </div>
+                        </div>
+
+                        <div class="bg-gradient-to-r from-blue-900/20 to-purple-900/20 p-3 rounded-xl mb-4">
+                            <span class="text-xs text-slate-300"><i class="fa-regular fa-lightbulb text-yellow-400"></i> Fun fact</span>
+                            <p id="fact" class="text-sm italic mt-1 text-slate-200">—</p>
+                        </div>
+
+                        <button id="playSoundBtn" class="btn-glow w-full justify-center">
+                            <i class="fa-solid fa-volume-high"></i> Play call / sound
+                        </button>
+                    </div>
+                </div>
+
+                <!-- History Card (with elegant table) -->
+                <div class="glass-premium p-5">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="font-semibold"><i class="fa-regular fa-list-timeline mr-2 text-emerald-400"></i>Recent detections</h3>
+                        <span id="historyCount" class="text-xs text-slate-400 bg-slate-800/40 px-2 py-0.5 rounded-full">0</span>
+                    </div>
+                    <div class="overflow-y-auto max-h-[320px] pr-1">
+                        <table class="history-table">
+                            <thead>
+                                <tr><th>Animal</th><th>Conf.</th><th>Time</th></tr>
+                            </thead>
+                            <tbody id="historyTableBody">
+                                <tr><td colspan="3" class="text-center text-slate-500 py-6">No records yet</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- Global variables ---
+        let trendChart = null;
+        let currentAnimalSound = null;
+
+        // Helper
+        function formatTime(timestamp) {
+            if (!timestamp) return '--:--:--';
+            const d = new Date(timestamp);
+            return d.toLocaleTimeString([], { hour:'2-digit', minute:'2-digit', second:'2-digit' });
+        }
+
+        // Fetch current detection & update UI
+        async function updateCurrentDetection() {
+            try {
+                const res = await fetch('/api/current');
+                const data = await res.json();
+                if (data.detected) {
+                    document.getElementById('noDetection').style.display = 'none';
+                    document.getElementById('detectionInfo').style.display = 'block';
+                    document.getElementById('animalName').innerText = data.name;
+                    document.getElementById('scientificName').innerHTML = `<i class="fa-regular fa-microchip"></i> ${data.scientific_name || 'Species'}`;
+                    document.getElementById('habitat').innerText = data.habitat || '—';
+                    document.getElementById('diet').innerText = data.diet || '—';
+                    document.getElementById('conservation').innerHTML = data.conservation || '—';
+                    document.getElementById('speed').innerText = data.speed || '—';
+                    document.getElementById('fact').innerText = data.fact || 'No fact available';
+                    
+                    const conf = data.confidence;
+                    document.getElementById('confPercent').innerText = `${conf}%`;
+                    const radius = 43;
+                    const circumference = 2 * Math.PI * radius;
+                    const offset = circumference - (conf / 100) * circumference;
+                    const progressCircle = document.querySelector('.progress-circle');
+                    if (progressCircle) progressCircle.style.strokeDashoffset = offset;
+                    
+                    const badge = document.getElementById('confidenceBadge');
+                    badge.innerText = `${conf}% confidence`;
+                    badge.className = `bg-black/40 text-xs px-3 py-1 rounded-full border ${conf > 70 ? 'border-emerald-400 text-emerald-300' : 'border-yellow-400 text-yellow-300'}`;
+                    
+                    document.getElementById('liveTimestamp').innerText = formatTime(data.timestamp);
+                    
+                    // Store sound file name
+                    currentAnimalSound = data.sound;
+                    window.currentAnimalName = data.name;
+                    
+                    // Add a subtle pulse
+                    const card = document.getElementById('currentCard');
+                    card.style.transform = 'scale(1)';
+                    card.classList.add('detection-pulse');
+                    setTimeout(() => card.classList.remove('detection-pulse'), 500);
+                } else {
+                    document.getElementById('noDetection').style.display = 'block';
+                    document.getElementById('detectionInfo').style.display = 'none';
+                    document.getElementById('confidenceBadge').innerText = 'No detection';
+                    window.currentAnimalName = null;
+                }
+            } catch(e) { console.error(e); }
+        }
+
+        // Fetch history
+        async function updateHistory() {
+            try {
+                const res = await fetch('/api/history');
+                const records = await res.json();
+                const tbody = document.getElementById('historyTableBody');
+                document.getElementById('historyCount').innerText = records.length;
+                if (records.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="3" class="text-center text-slate-500 py-6">No records yet</td></tr>';
+                    return;
+                }
+                tbody.innerHTML = records.map(rec => `
+                    <tr>
+                        <td class="font-medium">${rec.animal}</td>
+                        <td><span class="bg-blue-500/20 px-2 py-0.5 rounded-full text-xs">${rec.confidence}%</span></td>
+                        <td class="text-xs text-slate-400">${formatTime(rec.detected_at)}</td>
+                    </tr>
+                `).join('');
+            } catch(e) { console.error(e); }
+        }
+
+        // Stats + chart
+        async function updateStatsAndChart() {
+            try {
+                const res = await fetch('/api/stats');
+                const stats = await res.json();
+                document.getElementById('totalDetections').innerText = stats.total || 0;
+                document.getElementById('uniqueSpecies').innerText = stats.by_animal?.length || 0;
+                let totalConf = 0, count = 0;
+                stats.by_animal?.forEach(a => { totalConf += a.avg_confidence * a.count; count += a.count; });
+                const avgConf = count ? Math.round(totalConf / count) : 0;
+                document.getElementById('avgConfidence').innerText = `${avgConf}%`;
+                document.getElementById('topAnimal').innerText = stats.by_animal?.[0]?.animal || '—';
+                if (trendChart && stats.hourly) {
+                    const labels = stats.hourly.map(h => `${h.hour}:00`);
+                    const data = stats.hourly.map(h => h.count);
+                    trendChart.data.labels = labels;
+                    trendChart.data.datasets[0].data = data;
+                    trendChart.update();
+                }
+            } catch(e) { console.error(e); }
+        }
+
+        // Play sound (attempt file or speech)
+        async function playAnimalSound() {
+            if (!window.currentAnimalName) {
+                alert('No animal detected to play sound');
+                return;
+            }
+            if (currentAnimalSound) {
+                const audio = new Audio(`/api/sounds/${currentAnimalSound}`);
+                audio.play().catch(e => console.warn('Audio play error', e));
+            } else {
+                if ('speechSynthesis' in window) {
+                    const utterance = new SpeechSynthesisUtterance(window.currentAnimalName);
+                    utterance.lang = 'en-US';
+                    window.speechSynthesis.cancel();
+                    window.speechSynthesis.speak(utterance);
+                } else {
+                    alert(`No sound file for ${window.currentAnimalName}`);
+                }
+            }
+        }
+
+        // Chart init
+        function initChart() {
+            const ctx = document.getElementById('trendChart').getContext('2d');
+            trendChart = new Chart(ctx, {
+                type: 'line',
+                data: { labels: [], datasets: [{
+                    label: 'Detections',
+                    data: [],
+                    borderColor: '#3b82f6',
+                    backgroundColor: 'rgba(59,130,246,0.1)',
+                    borderWidth: 2,
+                    fill: true,
+                    tension: 0.4,
+                    pointBackgroundColor: '#a855f7',
+                    pointBorderColor: '#fff',
+                    pointRadius: 3,
+                    pointHoverRadius: 6
+                }]},
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    plugins: { legend: { labels: { color: '#cbd5e1' } } },
+                    scales: {
+                        y: { grid: { color: 'rgba(148,163,184,0.1)' }, ticks: { color: '#94a3b8' } },
+                        x: { ticks: { color: '#94a3b8' }, grid: { display: false } }
+                    }
+                }
+            });
+        }
+
+        // Auto refresh
+        let interval;
+        function startRefresh() {
+            if (interval) clearInterval(interval);
+            updateCurrentDetection();
+            updateHistory();
+            updateStatsAndChart();
+            interval = setInterval(() => {
+                updateCurrentDetection();
+                updateHistory();
+                updateStatsAndChart();
+            }, 2200);
+        }
+
+        // Manual refresh
+        document.getElementById('refreshBtn').addEventListener('click', () => {
+            updateCurrentDetection();
+            updateHistory();
+            updateStatsAndChart();
+        });
+        document.getElementById('playSoundBtn').addEventListener('click', playAnimalSound);
+
+        // On load
+        initChart();
+        startRefresh();
+
+        // Keep video fresh (avoid cache)
+        const videoImg = document.getElementById('videoFeed');
+        setInterval(() => {
+            if (videoImg.src && !videoImg.src.includes('_t=')) {
+                videoImg.src = videoImg.src.split('?')[0] + '?_t=' + Date.now();
+            }
+        }, 28000);
+        
+        // Add style for detection pulse
+        const style = document.createElement('style');
+        style.textContent = `
+            .detection-pulse {
+                animation: cardPulse 0.5s ease-out;
+            }
+            @keyframes cardPulse {
+                0% { box-shadow: 0 0 0 0 rgba(59,130,246,0.4); transform: scale(0.99); }
+                70% { box-shadow: 0 0 0 12px rgba(59,130,246,0); transform: scale(1); }
+                100% { box-shadow: 0 0 0 0 rgba(59,130,246,0); transform: scale(1); }
+            }
+        `;
+        document.head.appendChild(style);
+    </script>
+</body>
+</html>
